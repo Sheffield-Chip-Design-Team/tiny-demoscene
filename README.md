@@ -59,3 +59,7 @@ The GitHub action will automatically build the ASIC files using [LibreLane](http
 - [Build your design locally](https://www.tinytapeout.com/guides/local-hardening/)
 
 Special thanks to Matt Venn and the TT team for making this chip possible!
+
+---
+
+Part of **[SHaRC](https://sheffield-chip-design-team.github.io/SHaRC/)**, the University of Sheffield's student-led chip design group.
