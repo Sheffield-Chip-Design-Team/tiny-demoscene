@@ -1,10 +1,72 @@
-![](../../workflows/gds/badge.svg) ![](../../workflows/docs/badge.svg) ![](../../workflows/test/badge.svg) ![](../../workflows/fpga/badge.svg)
+# SHaRC VGA Demo
 
-# Tiny SHaRC Demo 
+[![Tests](../../actions/workflows/test.yaml/badge.svg)](../../actions/workflows/test.yaml) [![Layout](../../actions/workflows/gds.yaml/badge.svg)](../../actions/workflows/gds.yaml) [![Datasheet](../../actions/workflows/docs.yaml/badge.svg)](../../actions/workflows/docs.yaml)
 
-<img width="1258" height="942" alt="image" src="https://github.com/user-attachments/assets/74638e19-93c6-46f1-9219-42639bcd0f27" />
+**Three SHaRC logos bouncing over a rippling checkerboard, drawn live by a piece of chip the size of a grain of salt.** No processor and no frame buffer: every pixel is worked out in the 40 nanoseconds before it is shown.
 
-- [Project datasheet](docs/info.md)
+<p align="center"><img src="docs/images/demo.png" width="640" alt="Simulated output: three coloured SHaRC logos over a warped pink and orange checkerboard"></p>
+
+**[Tiny Tapeout page](https://tinytapeout.com/chips/ttsky26b/tt_um_vga_sharc_demo)** · **[Datasheet](docs/info.md)** · **[Bring-up plan](docs/bringup.md)** · **[Manufactured version](../../releases/tag/ttsky26b-tapeout)** · **[SHaRC website](https://sheffield-chip-design-team.github.io/SHaRC/projects.html)**
+
+## At a glance
+
+| | |
+|---|---|
+| Made on | Tiny Tapeout SKY 26b, project 38, SkyWater 130 nm |
+| Status | Being manufactured, chips expected early 2027. The pictures here are simulated from the RTL |
+| Size | 2x2 tiles, 334.88 × 225.76 µm |
+| Logic | 5,129 standard cells, only 139 of them flip-flops, joined by 154 mm of wire |
+| Clock | 25 MHz ([one timing limit to know about](#known-limits)) |
+| Video | 640x480 at 60 Hz, 64 colours, through a [Tiny VGA Pmod](https://github.com/mole99/tiny-vga) |
+
+## Switches
+
+The first three switches turn on effects, and switches 0 to 5 together set the background colour. That overlap means every combination looks different. Switches are listed from `ui[5]` down to `ui[0]`.
+
+| `000000` | `000001` background | `000011` + ripple | `000100` colour cycling |
+|---|---|---|---|
+| <img src="docs/images/ui_000000.png" width="200" alt="White logos on black"> | <img src="docs/images/ui_000001.png" width="200" alt="White logos on an orange and red checkerboard"> | <img src="docs/images/ui_000011.png" width="200" alt="White logos on a rippling purple and orange checkerboard"> | <img src="docs/images/ui_000100.png" width="200" alt="Coloured logos on black"> |
+| **`000111` everything** | **`001101`** | **`110011`** | **`111011`** |
+| <img src="docs/images/ui_000111.png" width="200" alt="Coloured logos on a rippling purple checkerboard"> | <img src="docs/images/ui_001101.png" width="200" alt="Coloured logos on a yellow and pink checkerboard"> | <img src="docs/images/ui_110011.png" width="200" alt="White logos on a rippling blue and green checkerboard"> | <img src="docs/images/ui_111011.png" width="200" alt="White logos on a rippling teal checkerboard"> |
+
+## How it works
+
+```mermaid
+flowchart LR
+  SYNC[VGA timing] -- x, y --> LOGO[Three logo positions] --> ROM[128x128 logo ROM] --> MIX{Compositor}
+  SYNC -- x, y --> RIP[Ripple warp] --> CHK[Parallax checkerboard] --> MIX
+  SYNC -- frame tick --> MOVE[Bounce and collide] --> LOGO
+  RND[16-bit LFSR] -- new speeds --> MOVE
+  MOVE -- colour index --> PAL[Palette] --> MIX --> OUT[2 bits each of R, G, B]
+```
+
+- **Logos.** One 128x128 single-bit ROM is shared by three sprites. Once a frame, each one moves, bounces off the screen edges and off the others, and picks a new speed from a shift register that makes pseudo-random numbers.
+- **Background.** Checkerboards scroll at different speeds, which gives the depth. The ripple bends their coordinates and tints alternate diamond rings.
+- **Compositor.** Logos in front, checkerboard behind, black outside the visible area.
+
+| File | Does |
+|---|---|
+| [`src/tt_um_vga_sharc_demo.v`](src/tt_um_vga_sharc_demo.v) | Top module: motion, effects, compositor |
+| [`src/hvsync_generator.v`](src/hvsync_generator.v) | 640x480 timing and pixel coordinates |
+| [`src/bitmap_rom.v`](src/bitmap_rom.v) | The logo |
+| [`src/palette.v`](src/palette.v) | Eight colours for the colour cycling |
+
+## Pins
+
+| Pin | Signal | Pin | Signal |
+|---|---|---|---|
+| `ui[0]` | Background on, blue low bit | `uo[0]` `uo[4]` | Red, high and low bit |
+| `ui[1]` | Ripple on (needs `ui[0]`), blue high bit | `uo[1]` `uo[5]` | Green, high and low bit |
+| `ui[2]` | Colour cycling on, green low bit | `uo[2]` `uo[6]` | Blue, high and low bit |
+| `ui[3]` | Green high bit | `uo[3]` | Vertical sync, active low |
+| `ui[5:4]` | Red, high and low bit | `uo[7]` | Horizontal sync, active low |
+
+The colour bits are inverted inside the chip: all switches off means a bright base colour. `ui[7:6]` and all `uio` pins are unused.
+
+## Known limits
+
+- **Timing at the slowest corner.** For a slow chip at 100 °C and 1.6 V, layout analysis puts the longest path 2.2 ns over the 40 ns budget, which is about 23.7 MHz. At 25 °C and 1.8 V the same analysis has 8.7 ns to spare, so we expect a normal board on a desk to run at 25 MHz. The [bring-up plan](docs/bringup.md) measures it.
+- **Pixel clock.** The chip is clocked at 25.000 MHz, not VGA's nominal 25.175 MHz. Most monitors accept it.
 
 ## Layout
 
@@ -31,60 +93,24 @@ VPWR red, VGND blue. The Metal4 straps run vertically and feed the Metal1 rails 
 
 The images are made with [`docs/layout/render_layout.py`](docs/layout/render_layout.py) (KLayout).
 
-## What is Tiny Tapeout?
+## Run the tests
 
-Tiny Tapeout is an educational project that aims to make it easier and cheaper than ever to get your digital and analog designs manufactured on a real chip.
+You need Python 3 and Icarus Verilog. The test draws a frame and compares it, pixel by pixel, with a [reference image](test/reference).
 
-To learn more and get started, visit https://tinytapeout.com.
-
-## What this project is
-
-This design outputs a 640×480 VGA demo scene featuring three 128×128 “DVD-style” bouncing logos over a parallax checkerboard background. Optional effects include ripple warping/tinting and color cycling on bounces.
-
-The top module is `tt_um_vga_sharc_demo` in `src/project.v`.
-
-## Inputs and controls
-
-- `ui_in[0]`: Enable checkerboard background
-- `ui_in[1]`: Enable ripple warp + ring tint
-- `ui_in[2]`: Enable color cycling on logo bounces
-- `ui_in[5:0]`: Base checkerboard color when background is enabled
-
-## Outputs
-
-`uo_out` packs VGA sync and 2‑bit RGB channels:
-
-`{hsync, B[0], G[0], R[0], vsync, B[1], G[1], R[1]}`
-
-## How it works (high level)
-
-- `hvsync_generator.v` provides VGA timing and pixel coordinates.
-- `bitmap_rom.v` stores a 128×128 monochrome logo.
-- `palette.v` maps 3‑bit color indices to 2‑bit-per‑channel RGB.
-- `project.v` composites three logos over the animated background and updates motion once per frame.
-
-## How to test
-
-The cocotb testbench renders a few frames and optionally compares against reference images.
-
-```zsh
-cd /Users/macbook/chip_dev/sharc/sharc_ip/tiny-demoscene/test
+```sh
+pip install -r test/requirements.txt
+cd test
 make -B
 ```
 
-The GitHub action will automatically build the ASIC files using [LibreLane](https://www.zerotoasiccourse.com/terminology/librelane/).
+## Credits
 
+James Ashie Kotey and SHaRC, building on VGA demos by Renaldas Zioma, Tom Verbeure and Uri Shaked. Thanks to Matt Venn and the Tiny Tapeout team.
 
-## Resources
+## Use it
 
-- [FAQ](https://tinytapeout.com/faq/)
-- [Digital design lessons](https://tinytapeout.com/digital_design/)
-- [Learn how semiconductors work](https://tinytapeout.com/siliwiz/)
-- [Join the community](https://tinytapeout.com/discord)
-- [Build your design locally](https://www.tinytapeout.com/guides/local-hardening/)
-
-Special thanks to Matt Venn and the TT team for making this chip possible!
+Licensed under [Apache-2.0](LICENSE): free to use, change and build on, commercially too. Keep the licence and copyright notices, **credit SHaRC, and tell us what you made** on [LinkedIn](https://www.linkedin.com/company/sharc-sheffield/) or [Instagram](https://www.instagram.com/sharc_sheffield/). We would love to see it.
 
 ---
 
-Part of **[SHaRC](https://sheffield-chip-design-team.github.io/SHaRC/)**, the University of Sheffield's student-led chip design group.
+Part of **[SHaRC](https://sheffield-chip-design-team.github.io/SHaRC/)** (Sheffield Hardware and Reconfigurable Computing), the University of Sheffield's student-led chip design group. Made with [Tiny Tapeout](https://tinytapeout.com). · [Website](https://sheffield-chip-design-team.github.io/SHaRC/) · [LinkedIn](https://www.linkedin.com/company/sharc-sheffield/) · [Instagram](https://www.instagram.com/sharc_sheffield/)
