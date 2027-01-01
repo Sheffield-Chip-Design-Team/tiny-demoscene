@@ -1,4 +1,9 @@
-# SHaRC VGA Demo
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/logo/sharc-vga-demo-dark.svg">
+    <img src="docs/logo/sharc-vga-demo-light.svg" width="436" alt="SHaRC VGA Demo">
+  </picture>
+</h1>
 
 [![Tests](../../actions/workflows/test.yaml/badge.svg)](../../actions/workflows/test.yaml) [![Layout](../../actions/workflows/gds.yaml/badge.svg)](../../actions/workflows/gds.yaml) [![Datasheet](../../actions/workflows/docs.yaml/badge.svg)](../../actions/workflows/docs.yaml)
 
